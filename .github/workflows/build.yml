@@ -1,0 +1,44 @@
+name: Build Coltellino
+
+# Parte da sola a ogni modifica, oppure a mano da Actions -> Build Coltellino -> Run workflow
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      # Python 3.8 e' l'ultima versione che gira su Windows 7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+          architecture: x64
+
+      - name: Installa dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller==5.13.2
+
+      - name: Autotest (logica, senza finestra)
+        run: python coltellino.py --selftest
+
+      - name: Autotest (finestra)
+        continue-on-error: true
+        run: python coltellino.py --selftest-gui
+
+      - name: Crea l'exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name Coltellino
+          --hidden-import PIL._tkinter_finder
+          coltellino.py
+
+      - name: Salva l'exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coltellino-win7
+          path: dist/Coltellino.exe
+          if-no-files-found: error
