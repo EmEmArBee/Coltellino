@@ -501,7 +501,10 @@ class NameDialog(tk.Toplevel):
             self.entry.selection_range(0, initial.rfind("."))
         else:
             self.entry.selection_range(0, "end")
-        self.grab_set()
+        try:
+            self.grab_set()
+        except tk.TclError:
+            pass
         self.update_idletasks()
         x = parent.winfo_rootx() + 60
         y = parent.winfo_rooty() + 60
@@ -632,7 +635,10 @@ class BatchRenameDialog(tk.Toplevel):
         self.btn.pack(side="right")
         self.bind("<Escape>", lambda e: self.destroy())
         self.update_preview()
-        self.grab_set()
+        try:
+            self.grab_set()
+        except tk.TclError:
+            pass
 
     def current_opts(self):
         opts = {}
@@ -1627,14 +1633,16 @@ class App(tk.Tk):
                         ("<Control-w>", lambda e: self.close_tab()),
                         ("<Control-Tab>", lambda e: self.cycle_tab(1)),
                         ("<Control-Shift-Tab>", lambda e: self.cycle_tab(-1)),
-                        ("<Control-ISO_Left_Tab>", lambda e: self.cycle_tab(-1)),
                         ("<F3>", lambda e: self.toggle_preview()),
                         ("<F5>", lambda e: self.refresh_all_tabs()),
                         ("<Control-h>", lambda e: self.toggle_hidden()),
                         ("<Control-f>", lambda e: self.focus_search()),
                         ("<Control-l>", lambda e: self.focus_path()),
                         ("<Control-z>", lambda e: self.undo_rename())):
-            self.bind(seq, fn)
+            try:
+                self.bind(seq, fn)
+            except tk.TclError:
+                log_error("scorciatoia non valida su questo sistema: %s" % seq)
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.after(30, self._pump)
 
@@ -1945,6 +1953,9 @@ def selftest():
     check(compute_new_names(["abcdef.txt"], "addremove", {"cut_start": 1, "cut_end": 2, "prefix": "P", "suffix": "S"})
           == ["PbcdS.txt"], "aggiungi/togli")
     check(human_size(1536) == "1.5 KB", "dimensioni leggibili")
+    with open(os.path.abspath(__file__), "r", encoding="utf-8") as src:
+        text = src.read()
+    check(("ISO" + "_") not in text, "nessun tasto valido solo su Linux")
 
     with tempfile.TemporaryDirectory() as tmp:
         for n in ("a.txt", "b.txt", "c.txt"):
@@ -2067,9 +2078,21 @@ def main():
             ctypes.windll.user32.SetProcessDPIAware()
         except Exception:
             pass
-    start = [a for a in sys.argv[1:] if os.path.isdir(a)]
-    app = App(start_paths=start or None)
-    app.mainloop()
+    try:
+        start = [a for a in sys.argv[1:] if os.path.isdir(a)]
+        app = App(start_paths=start or None)
+        app.mainloop()
+    except Exception:
+        text = traceback.format_exc()
+        log_error(text)
+        try:
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror(APP_NAME, "Errore all'avvio. Dettagli salvati in:\n%s\n\n%s" % (
+                os.path.join(config_dir(), "coltellino.log"), text[-900:]))
+        except Exception:
+            pass
+        sys.exit(1)
 
 
 if __name__ == "__main__":
