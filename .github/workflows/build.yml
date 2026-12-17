@@ -30,15 +30,35 @@ jobs:
         continue-on-error: true
         run: python coltellino.py --selftest-gui
 
-      - name: Crea l'exe
+      # Versione "cartella": si avvia molto piu' in fretta (niente decompressione a ogni avvio)
+      - name: Crea la versione cartella (veloce)
         run: >
-          pyinstaller --noconfirm --onefile --windowed --name Coltellino
+          pyinstaller --noconfirm --onedir --windowed --name Coltellino
+          --distpath dist-cartella --workpath build-cartella --specpath build-cartella
           --hidden-import PIL._tkinter_finder
           coltellino.py
 
-      - name: Salva l'exe
+      # Versione "exe singolo": un solo file, ma parte piu' lentamente
+      - name: Crea l'exe singolo
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name Coltellino
+          --distpath dist-singolo --workpath build-singolo --specpath build-singolo
+          --hidden-import PIL._tkinter_finder
+          coltellino.py
+
+      - name: Comprimi la cartella
+        run: Compress-Archive -Path dist-cartella\Coltellino -DestinationPath Coltellino-cartella.zip
+
+      - name: Salva la versione cartella (consigliata)
         uses: actions/upload-artifact@v4
         with:
-          name: Coltellino-win7
-          path: dist/Coltellino.exe
+          name: Coltellino-win7-cartella
+          path: Coltellino-cartella.zip
+          if-no-files-found: error
+
+      - name: Salva l'exe singolo
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coltellino-win7-exe-singolo
+          path: dist-singolo/Coltellino.exe
           if-no-files-found: error
