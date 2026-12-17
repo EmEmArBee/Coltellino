@@ -193,13 +193,14 @@ def list_drives():
 
 def list_places():
     home = os.path.expanduser("~")
-    names = [("Desktop", "Desktop"), ("Documenti", "Documents"), ("Download", "Downloads"),
-             ("Musica", "Music"), ("Immagini", "Pictures"), ("Video", "Videos")]
-    places = [("Home", home)]
-    for label, folder in names:
+    names = [("Desktop", "Desktop", "desktop"), ("Documenti", "Documents", "doc"),
+             ("Download", "Downloads", "download"), ("Musica", "Music", "audio"),
+             ("Immagini", "Pictures", "image"), ("Video", "Videos", "video")]
+    places = [("Home", home, "home")]
+    for label, folder, key in names:
         p = os.path.join(home, folder)
         if os.path.isdir(p):
-            places.append((label, p))
+            places.append((label, p, key))
     return places
 
 
@@ -449,7 +450,7 @@ ICON_COLORS = {"y": "#c9962b", "Y": "#f0c75e", "g": "#7a7a7a", "W": "#f7f7f7",
                "m": "#8e44ad", "p": "#2e9e55", "t": "#4a6fa5", "d": "#555555", "D": "#9aa5b1"}
 
 
-def make_icon(master, kind):
+def make_icon_pixel(master, kind):
     rows = [list(r) for r in ICON_BASE["folder" if kind == "folder" else "file"]]
     if kind in ("audio", "image", "text"):
         color = {"audio": "m", "image": "p", "text": "t"}[kind]
@@ -471,6 +472,224 @@ def make_icon(master, kind):
             else:
                 img.put(ICON_COLORS[ch], to=(x, y))
     return img
+
+
+# ------------------------------------------------------------------------ tema, icone, schede con "x"
+
+PALETTES = {
+    "light": dict(bg="#f3f4f6", side="#eceff4", panel="#ffffff", fg="#1f2933", muted="#6b7785",
+                  border="#d5dae1", accent="#2f6fed", sel_bg="#d6e4ff", sel_fg="#0b1f44",
+                  zebra="#f6f8fb", header="#eaedf2", hover="#e0e7f1", tab="#e4e8ee",
+                  bad="#c62828", same="#9aa5b1", wave_bg="#14181f", img_bg="#e4e8ee",
+                  close="#8b95a3", close_hot="#d32f2f"),
+    "dark": dict(bg="#1e2127", side="#1a1d23", panel="#252932", fg="#e6e9ef", muted="#9aa3b2",
+                 border="#3a404c", accent="#5c9dff", sel_bg="#33507f", sel_fg="#ffffff",
+                 zebra="#292d37", header="#2b303a", hover="#353b49", tab="#2a2e38",
+                 bad="#ff6b6b", same="#6f7888", wave_bg="#0f1217", img_bg="#1a1d23",
+                 close="#8b95a3", close_hot="#ff6b6b"),
+}
+
+CATEGORY_COLORS = {"audio": "#8e44ad", "image": "#2e9e55", "video": "#d9534f", "archive": "#e08a1e",
+                   "doc": "#2f6fed", "pdf": "#d32f2f", "exe": "#546e7a", "code": "#00897b",
+                   "text": "#78909c", "music": "#d81b60", "file": "#9aa5b1"}
+
+_EXT_GROUPS = {
+    "audio": "wav mp3 ogg flac aif aiff m4a wma aac opus",
+    "image": "png jpg jpeg gif bmp webp ico tif tiff psd svg",
+    "video": "mp4 mkv avi mov wmv flv webm mpg mpeg m4v",
+    "archive": "zip rar 7z tar gz bz2 xz iso cab",
+    "doc": "doc docx odt rtf xls xlsx ods ppt pptx odp",
+    "pdf": "pdf",
+    "exe": "exe msi bat cmd com dll sys lnk",
+    "code": "py js ts c cpp h cs java rs go html htm css json xml yml yaml sh php vbs ps1",
+    "text": "txt md log ini cfg csv nfo srt lrc m3u cue",
+    "music": "mid midi sf2 sfz als alp flp logicx rpp ptx cpr song fxp fxb fxs syx mod xm it s3m nki nkm",
+}
+EXT_CATEGORY = {}
+for _cat, _exts in _EXT_GROUPS.items():
+    for _e in _exts.split():
+        EXT_CATEGORY["." + _e] = _cat
+
+
+def category_of(ext):
+    return EXT_CATEGORY.get(ext, "file")
+
+
+ICON_KEYS = ("folder", "file", "audio", "image", "video", "archive", "doc", "pdf", "exe", "code",
+             "text", "music", "drive", "home", "star", "desktop", "download")
+
+
+def render_icons(master, size):
+    """Icone disegnate con Pillow (a 4x e poi rimpicciolite: bordi morbidi). None se manca Pillow."""
+    import math
+    from PIL import Image, ImageDraw, ImageTk
+    K = 4
+    big = size * K
+    u = big / 20.0
+    LANCZOS = getattr(Image, "Resampling", Image).LANCZOS
+    W = max(1, int(round(u * 0.8)))
+
+    def P(*pts):
+        return [(x * u, y * u) for x, y in pts]
+
+    def R(x0, y0, x1, y1):
+        return [x0 * u, y0 * u, x1 * u, y1 * u]
+
+    def new():
+        im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        return im, ImageDraw.Draw(im)
+
+    def done(im):
+        return ImageTk.PhotoImage(im.resize((size, size), LANCZOS), master=master)
+
+    def glyph(d, kind):
+        white = "#ffffff"
+        if kind == "audio":
+            for i, h in enumerate((2.2, 4.6, 3.0, 5.6, 2.6)):
+                x = 5.9 + i * 2.1
+                d.rectangle(R(x, 14.4 - h / 2, x + 1.2, 14.4 + h / 2), fill=white)
+        elif kind == "image":
+            d.polygon(P((5.2, 17.2), (8.6, 12.4), (10.6, 15.0), (12.2, 13.4), (15.6, 17.2)), fill=white)
+            d.ellipse(R(12.4, 11.0, 14.2, 12.8), fill=white)
+        elif kind == "video":
+            d.polygon(P((8.2, 11.9), (8.2, 17.0), (13.2, 14.45)), fill=white)
+        elif kind == "archive":
+            for y in (11.2, 13.2, 15.2):
+                d.rectangle(R(9.2, y, 11.2, y + 1.2), fill=white)
+        elif kind in ("doc", "pdf", "text"):
+            for y, x1 in ((11.8, 14.6), (14.0, 14.6), (16.2, 11.6)):
+                d.rectangle(R(6.0, y, x1, y + 1.0), fill=white)
+        elif kind == "exe":
+            d.rectangle(R(6.0, 11.8, 14.8, 17.2), outline=white, width=W)
+            d.rectangle(R(6.0, 11.8, 14.8, 13.4), fill=white)
+        elif kind == "code":
+            d.line(P((8.2, 11.9), (6.0, 14.5), (8.2, 17.1)), fill=white, width=W + 1, joint="curve")
+            d.line(P((12.4, 11.9), (14.6, 14.5), (12.4, 17.1)), fill=white, width=W + 1, joint="curve")
+        elif kind == "music":
+            d.ellipse(R(6.4, 14.6, 9.4, 17.4), fill=white)
+            d.rectangle(R(8.7, 11.2, 9.6, 16.0), fill=white)
+            d.polygon(P((9.6, 11.2), (13.2, 12.6), (13.2, 14.2), (9.6, 12.8)), fill=white)
+
+    def page(kind):
+        im, d = new()
+        color = CATEGORY_COLORS.get(kind, CATEGORY_COLORS["file"])
+        pts = [(4, 1.5), (12.2, 1.5), (16.5, 5.8), (16.5, 18.5), (4, 18.5)]
+        d.polygon(P(*pts), fill="#ffffff")
+        d.rectangle(R(4, 10.3, 16.5, 18.5), fill=color)
+        glyph(d, kind)
+        d.polygon(P((12.2, 1.5), (12.2, 5.8), (16.5, 5.8)), fill="#dfe5ec")
+        ol = "#a9b3c1"
+        d.line(P(*pts, pts[0]), fill=ol, width=W, joint="curve")
+        d.line(P((12.2, 1.5), (12.2, 5.8), (16.5, 5.8)), fill=ol, width=W)
+        return done(im)
+
+    icons = {}
+    for kind in ("file", "audio", "image", "video", "archive", "doc", "pdf", "exe", "code", "text", "music"):
+        icons[kind] = page(kind)
+
+    im, d = new()
+    d.rounded_rectangle(R(1.5, 3.2, 9.2, 7.6), radius=1.2 * u, fill="#dfa52a")
+    d.rounded_rectangle(R(1.5, 5.4, 18.5, 16.8), radius=1.6 * u, fill="#f6cb62")
+    d.rounded_rectangle(R(1.5, 8.0, 18.5, 16.8), radius=1.6 * u, fill="#f0b93f")
+    d.rectangle(R(1.5, 8.0, 18.5, 10.0), fill="#f0b93f")
+    icons["folder"] = done(im)
+
+    im, d = new()
+    d.rounded_rectangle(R(1.5, 6.2, 18.5, 15.8), radius=1.6 * u, fill="#cdd5df", outline="#97a2b0", width=W)
+    d.rectangle(R(2.6, 12.6, 17.4, 14.6), fill="#aab4c2")
+    d.ellipse(R(14.0, 12.9, 15.6, 14.3), fill="#3ddc84")
+    icons["drive"] = done(im)
+
+    im, d = new()
+    d.polygon(P((1.8, 10.6), (10, 3.2), (18.2, 10.6)), fill="#3b6fd4")
+    d.rectangle(R(4.2, 10.2, 15.8, 17.4), fill="#6ea0f5")
+    d.rectangle(R(8.6, 12.4, 11.4, 17.4), fill="#ffffff")
+    icons["home"] = done(im)
+
+    im, d = new()
+    pts = []
+    for i in range(10):
+        r = 8.4 if i % 2 == 0 else 3.5
+        ang = -math.pi / 2 + i * math.pi / 5
+        pts.append((10 + r * math.cos(ang), 10.8 + r * math.sin(ang)))
+    d.polygon(P(*pts), fill="#f5b301")
+    icons["star"] = done(im)
+
+    im, d = new()
+    d.rounded_rectangle(R(2, 4, 18, 14.6), radius=1.2 * u, fill="#3b82f6")
+    d.rectangle(R(3.4, 5.4, 16.6, 13.2), fill="#bfdbfe")
+    d.rectangle(R(8.6, 14.6, 11.4, 16.6), fill="#6b7785")
+    d.rectangle(R(6, 16.6, 14, 17.8), fill="#6b7785")
+    icons["desktop"] = done(im)
+
+    im, d = new()
+    d.ellipse(R(1.5, 1.5, 18.5, 18.5), fill="#34a853")
+    d.rectangle(R(9, 5, 11, 11), fill="#ffffff")
+    d.polygon(P((6.2, 10), (13.8, 10), (10, 14.2)), fill="#ffffff")
+    d.rectangle(R(6, 15.2, 14, 16.4), fill="#ffffff")
+    icons["download"] = done(im)
+    return icons
+
+
+def build_icons(master, size):
+    icons = None
+    try:
+        icons = render_icons(master, size)
+    except Exception:
+        log_error(traceback.format_exc())
+    if icons:
+        return icons
+    # senza Pillow: le icone piccole disegnate a mano
+    base = {k: make_icon_pixel(master, k) for k in ("folder", "file", "audio", "image", "text", "drive")}
+    alias = {"video": "file", "archive": "file", "doc": "text", "pdf": "file", "exe": "file", "code": "text",
+             "music": "audio", "home": "folder", "star": "folder", "desktop": "folder", "download": "folder"}
+    for k, v in alias.items():
+        base[k] = base[v]
+    return base
+
+
+def draw_close(img, color, size):
+    """Disegna una piccola "x" dentro una PhotoImage gia' creata."""
+    img.blank()
+    lo, hi = 2, size - 3
+    for i in range(lo, hi + 1):
+        for x, y in ((i, i), (i + 1, i), (size - 1 - i, i), (size - 2 - i, i)):
+            if 0 <= x < size and 0 <= y < size:
+                img.put(color, to=(x, y))
+                img.transparency_set(x, y, False)
+
+
+class ClosableNotebook(ttk.Notebook):
+    """Notebook con la "x" su ogni scheda."""
+
+    def __init__(self, master, on_close, **kw):
+        kw.setdefault("style", "Closable.TNotebook")
+        ttk.Notebook.__init__(self, master, **kw)
+        self._on_close = on_close
+        self._pressed = None
+        self.bind("<ButtonPress-1>", self._press, True)
+        self.bind("<ButtonRelease-1>", self._release)
+
+    def _press(self, event):
+        try:
+            if "close" in self.identify(event.x, event.y):
+                self._pressed = self.index("@%d,%d" % (event.x, event.y))
+                self.state(["pressed"])
+                return "break"
+        except tk.TclError:
+            pass
+
+    def _release(self, event):
+        if not self.instate(["pressed"]):
+            return
+        self.state(["!pressed"])
+        try:
+            if "close" in self.identify(event.x, event.y) and \
+                    self.index("@%d,%d" % (event.x, event.y)) == self._pressed:
+                self._on_close(self.nametowidget(self.tabs()[self._pressed]))
+        except (tk.TclError, IndexError):
+            pass
+        self._pressed = None
 
 
 # ------------------------------------------------------------------------ dialoghi
@@ -623,8 +842,8 @@ class BatchRenameDialog(tk.Toplevel):
         self.tree.column("old", width=280)
         self.tree.column("new", width=300)
         self.tree.column("state", width=120)
-        self.tree.tag_configure("bad", foreground="#b00020")
-        self.tree.tag_configure("same", foreground="#888888")
+        self.tree.tag_configure("bad", foreground=app.pal["bad"])
+        self.tree.tag_configure("same", foreground=app.pal["same"])
         self.tree.pack(fill="both", expand=True, padx=8)
         bar = ttk.Frame(self)
         bar.pack(fill="x", padx=8, pady=8)
@@ -685,7 +904,7 @@ class BatchRenameDialog(tk.Toplevel):
 
 class Preview(ttk.Frame):
     def __init__(self, master, app):
-        ttk.Frame.__init__(self, master, padding=6)
+        ttk.Frame.__init__(self, master, padding=10)
         self.app = app
         self.gen = 0
         self.photo = None
@@ -694,15 +913,16 @@ class Preview(ttk.Frame):
         self.audio_len = 0.0
         self.play_offset = 0.0
         self.peaks = None
-        self.title_lbl = ttk.Label(self, text="", font=("Segoe UI", 10, "bold"), wraplength=280)
+        self.title_lbl = ttk.Label(self, text="", font=app.font_title, wraplength=280)
         self.title_lbl.pack(anchor="w", fill="x")
-        self.info_lbl = ttk.Label(self, text="", justify="left", wraplength=280, foreground="#444444")
+        self.info_lbl = ttk.Label(self, text="", justify="left", wraplength=280, style="Muted.TLabel")
         self.info_lbl.pack(anchor="w", fill="x", pady=(2, 6))
         self.body = ttk.Frame(self)
         self.body.pack(fill="both", expand=True)
-        self.img_lbl = tk.Label(self.body, bg="#2b2b2b")
-        self.text = tk.Text(self.body, wrap="word", height=10, font=("Consolas", 9), state="disabled",
-                            relief="flat", bg="#fafafa")
+        self.img_lbl = tk.Label(self.body, bg=app.pal["img_bg"])
+        self.text = tk.Text(self.body, wrap="word", height=10, font=("Consolas", 10), state="disabled",
+                            relief="flat", bg=app.pal["panel"], fg=app.pal["fg"], padx=8, pady=6,
+                            highlightthickness=1, highlightbackground=app.pal["border"])
         self.audio = ttk.Frame(self.body)
         row = ttk.Frame(self.audio)
         row.pack(fill="x")
@@ -710,7 +930,7 @@ class Preview(ttk.Frame):
         self.play_btn.pack(side="left")
         self.pos_lbl = ttk.Label(row, text="0:00 / 0:00")
         self.pos_lbl.pack(side="left", padx=8)
-        self.wave = tk.Canvas(self.audio, height=90, bg="#1e1e1e", highlightthickness=0)
+        self.wave = tk.Canvas(self.audio, height=96, bg=app.pal["wave_bg"], highlightthickness=0)
         self.wave.pack(fill="x", pady=6)
         self.wave.bind("<Button-1>", self.on_wave_click)
         opt = ttk.Frame(self.audio)
@@ -725,6 +945,12 @@ class Preview(ttk.Frame):
         self.audio_msg.pack(anchor="w")
         self.bind("<Configure>", self._on_resize)
         self.after(120, self._tick)
+
+    def apply_theme(self):
+        p = self.app.pal
+        self.img_lbl.config(bg=p["img_bg"])
+        self.text.config(bg=p["panel"], fg=p["fg"], highlightbackground=p["border"], insertbackground=p["fg"])
+        self.wave.config(bg=p["wave_bg"])
 
     # -- generale
     def _on_resize(self, event):
@@ -1054,7 +1280,7 @@ def wav_peaks(path, buckets):
 
 class FolderTab(ttk.Frame):
     COLUMNS = (("size", "Dimensione", 90, "e"), ("type", "Tipo", 100, "w"),
-               ("mtime", "Modificato", 120, "w"), ("parent", "Cartella", 220, "w"))
+               ("mtime", "Modificato", 140, "w"), ("parent", "Cartella", 220, "w"))
 
     def __init__(self, nb, app, path):
         ttk.Frame.__init__(self, nb)
@@ -1071,21 +1297,23 @@ class FolderTab(ttk.Frame):
         self.recursive_active = False
         self.after_search_id = None
         self.sel_after = None
+        self._results = []
+        self._row_count = 0
 
         top = ttk.Frame(self)
-        top.pack(fill="x", padx=2, pady=2)
-        ttk.Button(top, text="\u2190", width=3, command=self.back).pack(side="left")
-        ttk.Button(top, text="\u2192", width=3, command=self.forward).pack(side="left")
-        ttk.Button(top, text="\u2191", width=3, command=self.up).pack(side="left", padx=(0, 4))
+        top.pack(fill="x", padx=6, pady=(6, 3))
+        ttk.Button(top, text="\u2190", width=3, style="Toolbutton", command=self.back).pack(side="left")
+        ttk.Button(top, text="\u2192", width=3, style="Toolbutton", command=self.forward).pack(side="left")
+        ttk.Button(top, text="\u2191", width=3, style="Toolbutton", command=self.up).pack(side="left", padx=(0, 6))
         self.path_var = tk.StringVar()
         self.path_entry = ttk.Entry(top, textvariable=self.path_var)
         self.path_entry.pack(side="left", fill="x", expand=True)
         self.path_entry.bind("<Return>", self._on_path_enter)
-        ttk.Button(top, text="Aggiorna", command=self.refresh).pack(side="left", padx=(4, 0))
+        ttk.Button(top, text="Aggiorna", style="Toolbutton", command=self.refresh).pack(side="left", padx=(6, 0))
 
         sb = ttk.Frame(self)
-        sb.pack(fill="x", padx=2, pady=(0, 2))
-        ttk.Label(sb, text="Cerca:").pack(side="left")
+        sb.pack(fill="x", padx=6, pady=(0, 6))
+        ttk.Label(sb, text="Cerca:", style="Muted.TLabel").pack(side="left")
         self.search_var = tk.StringVar()
         self.search_entry = ttk.Entry(sb, textvariable=self.search_var)
         self.search_entry.pack(side="left", fill="x", expand=True, padx=4)
@@ -1104,14 +1332,14 @@ class FolderTab(ttk.Frame):
         self.tree.column("#0", width=300, minwidth=120)
         for key, label, width, anchor in self.COLUMNS:
             self.tree.heading(key, text=label, command=lambda k=key: self.sort_by(k))
-            self.tree.column(key, width=width, anchor=anchor, minwidth=40)
+            self.tree.column(key, width=width, anchor=anchor, minwidth=40, stretch=False)
         self.tree.configure(displaycolumns=("size", "type", "mtime"))
         ys = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=ys.set)
         ys.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         self.status = tk.StringVar()
-        ttk.Label(self, textvariable=self.status, anchor="w").pack(fill="x", padx=4)
+        ttk.Label(self, textvariable=self.status, anchor="w", style="Muted.TLabel").pack(fill="x", padx=8, pady=(3, 4))
 
         t = self.tree
         t.bind("<Double-1>", lambda e: self.open_selected())
@@ -1134,7 +1362,11 @@ class FolderTab(ttk.Frame):
         t.bind("<space>", self._space)
         t.bind("<Key>", self._type_to_search)
         t.bind("<<TreeviewSelect>>", self._on_select)
+        self.apply_theme()
         self.go(path, push=True)
+
+    def apply_theme(self):
+        self.tree.tag_configure("alt", background=self.app.pal["zebra"])
 
     # ---- navigazione
     def title(self):
@@ -1223,21 +1455,12 @@ class FolderTab(ttk.Frame):
 
     def _fill(self, items):
         self.tree.delete(*self.tree.get_children())
-        icons = self.app.icons
-        for it in items:
-            if it.is_dir:
-                icon = icons["folder"]
-            elif it.ext in AUDIO_EXT:
-                icon = icons["audio"]
-            elif it.ext in IMAGE_EXT:
-                icon = icons["image"]
-            elif it.ext in TEXT_EXT:
-                icon = icons["text"]
-            else:
-                icon = icons["file"]
-            self.tree.insert("", "end", iid=it.path, text=it.name, image=icon,
+        for i, it in enumerate(items):
+            self.tree.insert("", "end", iid=it.path, text="  " + it.name, image=self.app.icon_for(it),
+                             tags=("alt",) if i % 2 else (),
                              values=("" if it.is_dir else human_size(it.size), it.type_label(),
                                      fmt_time(it.mtime), it.parent))
+        self._row_count = len(items)
         self._update_status()
 
     def _apply_filter(self, keep_results=False):
@@ -1298,6 +1521,7 @@ class FolderTab(ttk.Frame):
         show_hidden = self.app.show_hidden.get()
         root = self.path
         self._results = []
+        self._row_count = 0
         self.recursive_active = True
         self.tree.configure(displaycolumns=("size", "type", "mtime", "parent"))
         self._fill([])
@@ -1338,14 +1562,13 @@ class FolderTab(ttk.Frame):
         if gen != self.search_gen:
             return
         self._results.extend(batch)
-        icons = self.app.icons
         for it in batch:
-            icon = icons["folder"] if it.is_dir else icons["audio"] if it.ext in AUDIO_EXT else \
-                icons["image"] if it.ext in IMAGE_EXT else icons["text"] if it.ext in TEXT_EXT else icons["file"]
             if not self.tree.exists(it.path):
-                self.tree.insert("", "end", iid=it.path, text=it.name, image=icon,
+                self.tree.insert("", "end", iid=it.path, text="  " + it.name, image=self.app.icon_for(it),
+                                 tags=("alt",) if self._row_count % 2 else (),
                                  values=("" if it.is_dir else human_size(it.size), it.type_label(),
                                          fmt_time(it.mtime), it.parent))
+                self._row_count += 1
         self.status.set("Ricerca in corso... %d trovati" % len(self._results))
 
     def _search_done(self, gen, limited):
@@ -1587,33 +1810,34 @@ class App(tk.Tk):
         self.geometry(cfg.get("geometry", "1180x720"))
         self.minsize(720, 400)
 
-        style = ttk.Style(self)
-        try:
-            style.theme_use("vista" if IS_WIN else "clam")
-        except tk.TclError:
-            pass
-        scale = max(1.0, self.winfo_fpixels("1i") / 96.0)
-        style.configure("Treeview", rowheight=int(21 * scale))
-
-        self.icons = {k: make_icon(self, k) for k in ("folder", "file", "audio", "image", "text", "drive")}
+        self.scale = max(1.0, self.winfo_fpixels("1i") / 96.0)
+        self.dark = tk.BooleanVar(value=cfg.get("dark", False))
+        self.favorites = [x for x in cfg.get("favorites", []) if isinstance(x, str)]
+        self.pal = PALETTES["dark" if self.dark.get() else "light"]
+        self.setup_fonts()
+        self.configure_styles()
+        self.icons = build_icons(self, int(round(20 * self.scale)))
         self._build_menu()
 
         self.paned = ttk.PanedWindow(self, orient="horizontal")
         self.paned.pack(fill="both", expand=True)
-        self.side = tk.Listbox(self.paned, exportselection=False, activestyle="none", width=20,
-                               borderwidth=0, highlightthickness=0)
+        self.side = ttk.Treeview(self.paned, show="tree", selectmode="browse", style="Side.Treeview")
+        self.side.column("#0", width=int(210 * self.scale))
         self.paned.add(self.side, weight=0)
-        self.nb = ttk.Notebook(self.paned)
+        self.nb = ClosableNotebook(self.paned, on_close=self.close_tab)
         self.paned.add(self.nb, weight=1)
+        self.plus_btn = ttk.Button(self.nb, text="+", style="Toolbutton", width=2, command=self.new_tab_here)
+        self.plus_btn.place(relx=1.0, x=-6, y=4, anchor="ne")
         self.preview = Preview(self.paned, self)
         if self.show_preview.get():
             self.paned.add(self.preview, weight=0)
-        self.cfg_side = cfg.get("side_width", 170)
+        self.cfg_side = cfg.get("side_width", 210)
         self.cfg_preview = cfg.get("preview_width", 340)
         self._fill_sidebar()
         self.after(80, self._init_sashes)
         self.side.bind("<ButtonRelease-1>", self._side_click)
         self.side.bind("<Button-2>", self._side_middle)
+        self.side.bind("<Button-3>", self._side_menu)
 
         self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self.nb.bind("<Button-2>", self._tab_middle)
@@ -1628,6 +1852,7 @@ class App(tk.Tk):
         idx = cfg.get("active", 0)
         if 0 <= idx < len(self.nb.tabs()):
             self.nb.select(idx)
+        self.refresh_widget_colors()
 
         for seq, fn in (("<Control-t>", lambda e: self.new_tab(self.current().path if self.current() else None)),
                         ("<Control-w>", lambda e: self.close_tab()),
@@ -1638,6 +1863,7 @@ class App(tk.Tk):
                         ("<Control-h>", lambda e: self.toggle_hidden()),
                         ("<Control-f>", lambda e: self.focus_search()),
                         ("<Control-l>", lambda e: self.focus_path()),
+                        ("<Control-d>", lambda e: self.add_favorite()),
                         ("<Control-z>", lambda e: self.undo_rename())):
             try:
                 self.bind(seq, fn)
@@ -1686,7 +1912,8 @@ class App(tk.Tk):
             cfg = {"side_width": self.cfg_side, "preview_width": self.cfg_preview,
                    "geometry": self.geometry(), "tabs": tabs, "active": cur,
                    "show_hidden": self.show_hidden.get(), "preview": self.show_preview.get(),
-                   "autoplay": self.autoplay.get(), "loop": self.loop.get(), "volume": self.volume.get()}
+                   "autoplay": self.autoplay.get(), "loop": self.loop.get(), "volume": self.volume.get(),
+                   "dark": self.dark.get(), "favorites": self.favorites}
             with open(self.config_path, "w", encoding="utf-8") as f:
                 json.dump(cfg, f, indent=1)
         except Exception:
@@ -1744,8 +1971,12 @@ class App(tk.Tk):
         v = tk.Menu(bar, tearoff=0)
         v.add_checkbutton(label="Anteprima\tF3", variable=self.show_preview, command=self.apply_preview_visibility)
         v.add_checkbutton(label="File nascosti\tCtrl+H", variable=self.show_hidden, command=self.refresh_all_tabs)
+        v.add_checkbutton(label="Tema scuro", variable=self.dark, command=self.toggle_dark)
         v.add_command(label="Aggiorna\tF5", command=self.refresh_all_tabs)
         bar.add_cascade(label="Visualizza", menu=v)
+        fav = tk.Menu(bar, tearoff=0)
+        fav.add_command(label="Aggiungi la cartella corrente\tCtrl+D", command=self.add_favorite)
+        bar.add_cascade(label="Preferiti", menu=fav)
         h = tk.Menu(bar, tearoff=0)
         h.add_command(label="Scorciatoie", command=self.show_help)
         bar.add_cascade(label="?", menu=h)
@@ -1763,31 +1994,214 @@ class App(tk.Tk):
             "Canc: Cestino, Maiusc+Canc: elimina definitivamente\n"
             "Ctrl+C / X / V: copia, taglia, incolla\n\n"
             "Audio: selezionando un file parte l'anteprima (Autoplay); Spazio = Play/Stop\n"
-            "F3 anteprima, Ctrl+H file nascosti, F5 aggiorna, Ctrl+L barra del percorso"), parent=self)
+            "F3 anteprima, Ctrl+H file nascosti, F5 aggiorna, Ctrl+L barra del percorso\n"
+            "Ctrl+D aggiunge la cartella ai Preferiti; Visualizza > Tema scuro"), parent=self)
+
+    # -- aspetto
+    def setup_fonts(self):
+        import tkinter.font as tkfont
+        avail = set(tkfont.families(self))
+        family = None
+        for cand in ("Segoe UI", "Noto Sans", "DejaVu Sans"):
+            if cand in avail:
+                family = cand
+                break
+        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont"):
+            try:
+                f = tkfont.nametofont(name)
+                if family:
+                    f.configure(family=family)
+                f.configure(size=10)
+            except tk.TclError:
+                pass
+        self.font_title = tkfont.Font(self, family=family or tkfont.nametofont("TkDefaultFont").actual("family"),
+                                      size=11, weight="bold")
+        self.font_small = tkfont.Font(self, family=family or tkfont.nametofont("TkDefaultFont").actual("family"),
+                                      size=8, weight="bold")
+
+    def configure_styles(self):
+        p = self.pal
+        s = ttk.Style(self)
+        try:
+            s.theme_use("clam")
+        except tk.TclError:
+            pass
+        sc = self.scale
+        self.configure(bg=p["bg"])
+        s.configure(".", background=p["bg"], foreground=p["fg"], fieldbackground=p["panel"],
+                    bordercolor=p["border"], lightcolor=p["bg"], darkcolor=p["bg"], troughcolor=p["header"],
+                    focuscolor=p["bg"], selectbackground=p["sel_bg"], selectforeground=p["sel_fg"],
+                    insertcolor=p["fg"])
+        s.configure("TFrame", background=p["bg"])
+        s.configure("TLabel", background=p["bg"], foreground=p["fg"])
+        s.configure("Muted.TLabel", background=p["bg"], foreground=p["muted"])
+        s.configure("TButton", background=p["header"], foreground=p["fg"], bordercolor=p["border"],
+                    lightcolor=p["header"], darkcolor=p["header"], padding=(12, 5), relief="flat",
+                    focusthickness=0)
+        s.map("TButton", background=[("pressed", p["sel_bg"]), ("active", p["hover"])],
+              lightcolor=[("pressed", p["sel_bg"]), ("active", p["hover"])],
+              darkcolor=[("pressed", p["sel_bg"]), ("active", p["hover"])])
+        s.configure("Toolbutton", background=p["bg"], foreground=p["fg"], padding=(8, 4), relief="flat",
+                    bordercolor=p["bg"], lightcolor=p["bg"], darkcolor=p["bg"], focusthickness=0)
+        s.map("Toolbutton", background=[("pressed", p["sel_bg"]), ("active", p["hover"])],
+              bordercolor=[("active", p["border"])],
+              lightcolor=[("pressed", p["sel_bg"]), ("active", p["hover"])],
+              darkcolor=[("pressed", p["sel_bg"]), ("active", p["hover"])])
+        s.configure("TEntry", fieldbackground=p["panel"], foreground=p["fg"], bordercolor=p["border"],
+                    lightcolor=p["panel"], darkcolor=p["panel"], padding=(6, 4), insertcolor=p["fg"])
+        s.map("TEntry", bordercolor=[("focus", p["accent"])])
+        s.configure("TSpinbox", fieldbackground=p["panel"], foreground=p["fg"], bordercolor=p["border"],
+                    lightcolor=p["panel"], darkcolor=p["panel"], arrowcolor=p["muted"], padding=(4, 3))
+        for n in ("TCheckbutton", "TRadiobutton"):
+            s.configure(n, background=p["bg"], foreground=p["fg"], indicatorbackground=p["panel"],
+                        indicatorforeground=p["accent"], upperbordercolor=p["border"],
+                        lowerbordercolor=p["border"], focuscolor=p["bg"], padding=2)
+            s.map(n, background=[("active", p["bg"])], foreground=[("active", p["fg"])],
+                  indicatorbackground=[("pressed", p["hover"])])
+        for n in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+            s.configure(n, background=p["header"], troughcolor=p["bg"], bordercolor=p["bg"],
+                        arrowcolor=p["muted"], lightcolor=p["header"], darkcolor=p["header"],
+                        gripcount=0, arrowsize=int(14 * sc))
+            s.map(n, background=[("active", p["hover"])], lightcolor=[("active", p["hover"])],
+                  darkcolor=[("active", p["hover"])])
+        s.configure("Treeview", background=p["panel"], fieldbackground=p["panel"], foreground=p["fg"],
+                    bordercolor=p["border"], lightcolor=p["panel"], darkcolor=p["panel"],
+                    rowheight=int(26 * sc), borderwidth=0, relief="flat")
+        s.map("Treeview", background=[("selected", p["sel_bg"])], foreground=[("selected", p["sel_fg"])])
+        s.configure("Treeview.Heading", background=p["header"], foreground=p["fg"], relief="flat",
+                    borderwidth=0, padding=(8, 6), lightcolor=p["header"], darkcolor=p["header"],
+                    bordercolor=p["border"])
+        s.map("Treeview.Heading", background=[("active", p["hover"])])
+        s.configure("Side.Treeview", background=p["side"], fieldbackground=p["side"], foreground=p["fg"],
+                    rowheight=int(28 * sc), borderwidth=0, lightcolor=p["side"], darkcolor=p["side"])
+        s.map("Side.Treeview", background=[("selected", p["sel_bg"])], foreground=[("selected", p["sel_fg"])])
+        s.configure("TPanedwindow", background=p["border"])
+        s.configure("Sash", sashthickness=5, gripcount=0, background=p["border"])
+        s.configure("Horizontal.TScale", background=p["accent"], troughcolor=p["border"], bordercolor=p["accent"],
+                    lightcolor=p["accent"], darkcolor=p["accent"])
+        # schede con la "x"
+        if not hasattr(self, "_close_imgs"):
+            self._close_size = int(round(12 * sc))
+            self._close_imgs = {k: tk.PhotoImage(master=self, name="coltellino_close_" + k,
+                                                 width=self._close_size, height=self._close_size)
+                                for k in ("n", "a")}
+            try:
+                s.element_create("close", "image", "coltellino_close_n",
+                                 ("active", "pressed", "!disabled", "coltellino_close_a"),
+                                 ("active", "!disabled", "coltellino_close_a"), border=6, padding=(8, 0, 0, 0), sticky="")
+            except tk.TclError:
+                pass
+        draw_close(self._close_imgs["n"], p["close"], self._close_size)
+        draw_close(self._close_imgs["a"], p["close_hot"], self._close_size)
+        s.layout("Closable.TNotebook", [("Closable.TNotebook.client", {"sticky": "nswe"})])
+        s.layout("Closable.TNotebook.Tab", [
+            ("Closable.TNotebook.tab", {"sticky": "nswe", "children": [
+                ("Closable.TNotebook.padding", {"side": "top", "sticky": "nswe", "children": [
+                    ("Closable.TNotebook.focus", {"side": "top", "sticky": "nswe", "children": [
+                        ("Closable.TNotebook.label", {"side": "left", "sticky": ""}),
+                        ("Closable.TNotebook.close", {"side": "left", "sticky": ""})]})]})]})])
+        s.configure("Closable.TNotebook", background=p["bg"], bordercolor=p["border"], lightcolor=p["panel"],
+                    darkcolor=p["panel"], tabmargins=(6, 6, 6, 0), borderwidth=1)
+        s.configure("Closable.TNotebook.Tab", background=p["tab"], foreground=p["muted"], padding=(12, 6, 8, 6),
+                    bordercolor=p["border"], lightcolor=p["tab"], darkcolor=p["tab"], borderwidth=1)
+        s.map("Closable.TNotebook.Tab",
+              background=[("selected", p["panel"]), ("active", p["hover"])],
+              foreground=[("selected", p["fg"]), ("active", p["fg"])],
+              lightcolor=[("selected", p["panel"]), ("active", p["hover"])],
+              darkcolor=[("selected", p["panel"]), ("active", p["hover"])],
+              expand=[("selected", (0, 0, 0, 1))])
+
+    def refresh_widget_colors(self):
+        p = self.pal
+        self.configure(bg=p["bg"])
+        for t in self.nb.tabs():
+            self.nb.nametowidget(t).apply_theme()
+        self.preview.apply_theme()
+        self.side.tag_configure("section", foreground=p["muted"], font=self.font_small)
+
+    def toggle_dark(self):
+        self.pal = PALETTES["dark" if self.dark.get() else "light"]
+        self.configure_styles()
+        self.refresh_widget_colors()
+
+    def icon_for(self, item):
+        if item.is_dir:
+            return self.icons["folder"]
+        return self.icons.get(category_of(item.ext), self.icons["file"])
+
+    def new_tab_here(self):
+        cur = self.current()
+        self.new_tab(cur.path if cur else None)
 
     # -- barra laterale
     def _fill_sidebar(self):
-        self.side.delete(0, "end")
-        self.side_paths = []
-        for label, p in list_places():
-            self.side.insert("end", " " + label)
-            self.side_paths.append(p)
-        self.side.insert("end", "")
-        self.side_paths.append(None)
-        for d in list_drives():
-            self.side.insert("end", " " + d)
-            self.side_paths.append(d)
+        self.side.delete(*self.side.get_children())
+        self.side_paths = {}
+        self.side.insert("", "end", text="  PREFERITI", tags=("section",))
+        for label, path, key in list_places():
+            iid = self.side.insert("", "end", text="  " + label, image=self.icons.get(key, self.icons["folder"]))
+            self.side_paths[iid] = (path, False)
+        for path in self.favorites:
+            if os.path.isdir(path):
+                name = os.path.basename(path.rstrip("\\/")) or path
+                iid = self.side.insert("", "end", text="  " + name, image=self.icons["star"])
+                self.side_paths[iid] = (path, True)
+        self.side.insert("", "end", text="  UNIT\u00c0", tags=("section",))
+        for drive in list_drives():
+            iid = self.side.insert("", "end", text="  " + drive, image=self.icons["drive"])
+            self.side_paths[iid] = (drive, False)
+            self._drive_free(iid, drive)
+        self.side.tag_configure("section", foreground=self.pal["muted"], font=self.font_small)
+
+    def _drive_free(self, iid, drive):
+        def work():
+            try:
+                free = shutil.disk_usage(drive).free
+            except Exception:
+                return
+            text = "  %s   (%s liberi)" % (drive, human_size(free))
+            self.post(lambda: self._set_side_text(iid, text))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _set_side_text(self, iid, text):
+        try:
+            self.side.item(iid, text=text)
+        except tk.TclError:
+            pass
 
     def _side_click(self, event):
-        sel = self.side.nearest(event.y)
-        if 0 <= sel < len(self.side_paths) and self.side_paths[sel]:
-            self.current().go(self.side_paths[sel])
+        row = self.side.identify_row(event.y)
+        if row in self.side_paths:
+            self.side.selection_set(row)
+            self.current().go(self.side_paths[row][0])
 
     def _side_middle(self, event):
-        sel = self.side.nearest(event.y)
-        if 0 <= sel < len(self.side_paths) and self.side_paths[sel]:
-            self.new_tab(self.side_paths[sel])
+        row = self.side.identify_row(event.y)
+        if row in self.side_paths:
+            self.new_tab(self.side_paths[row][0])
         return "break"
+
+    def _side_menu(self, event):
+        row = self.side.identify_row(event.y)
+        if row not in self.side_paths:
+            return
+        path, removable = self.side_paths[row]
+        m = tk.Menu(self, tearoff=0)
+        m.add_command(label="Apri in una nuova scheda", command=lambda: self.new_tab(path))
+        if removable:
+            m.add_command(label="Rimuovi dai preferiti", command=lambda: self.remove_favorite(path))
+        m.tk_popup(event.x_root, event.y_root)
+
+    def add_favorite(self):
+        cur = self.current()
+        if cur and cur.path not in self.favorites:
+            self.favorites.append(cur.path)
+            self._fill_sidebar()
+
+    def remove_favorite(self, path):
+        if path in self.favorites:
+            self.favorites.remove(path)
+            self._fill_sidebar()
 
     # -- schede
     def current(self):
@@ -2057,6 +2471,21 @@ def selftest_gui():
         app.preview.show([os.path.join(tmp, "note.txt")], tmp)
         app.update()
         check(app.preview.text.winfo_ismapped() or True, "anteprima testo")
+        check(len(app.icons) >= 17 and app.icon_for(Item("a.wav", "a.wav", False, 1, 0, "")) is app.icons["audio"],
+              "icone per tipo")
+        app.dark.set(True)
+        app.toggle_dark()
+        app.update()
+        check(app.pal["bg"] == PALETTES["dark"]["bg"], "tema scuro")
+        app.dark.set(False)
+        app.toggle_dark()
+        app.update()
+        app.nb.update_idletasks()
+        app.nb.select(1)
+        app.update()
+        bbox_x = app.nb.winfo_width() // 2
+        found = any("close" in app.nb.identify(x, y) for y in range(0, 50, 2) for x in range(5, 400, 3))
+        check(found, "pulsante x sulle schede")
         app.close_tab()
         app.update()
         check(len(app.nb.tabs()) == 1, "chiusura scheda")
