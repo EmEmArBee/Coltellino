@@ -30,10 +30,15 @@ jobs:
         continue-on-error: true
         run: python coltellino.py --selftest-gui
 
+      # L'icona e' incorporata in coltellino.py: qui la trasformiamo in file .ico per l'exe
+      - name: Crea l'icona .ico
+        run: python coltellino.py --make-ico icon.ico
+
       # Versione "cartella": si avvia molto piu' in fretta (niente decompressione a ogni avvio)
       - name: Crea la versione cartella (veloce)
         run: >
           pyinstaller --noconfirm --onedir --windowed --name Coltellino
+          --icon "${{ github.workspace }}\icon.ico"
           --distpath dist-cartella --workpath build-cartella --specpath build-cartella
           --hidden-import PIL._tkinter_finder
           coltellino.py
@@ -42,6 +47,7 @@ jobs:
       - name: Crea l'exe singolo
         run: >
           pyinstaller --noconfirm --onefile --windowed --name Coltellino
+          --icon "${{ github.workspace }}\icon.ico"
           --distpath dist-singolo --workpath build-singolo --specpath build-singolo
           --hidden-import PIL._tkinter_finder
           coltellino.py
